@@ -415,7 +415,9 @@ button:disabled{cursor:not-allowed;opacity:.45}
 @keyframes toastOut{to{opacity:0;transform:translateX(40px) scale(.95)}}
 .toast .t-ico{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:rgba(var(--accent-rgb),.14);font-size:14px;flex:none}
 .toast b{font-size:11.5px;font-weight:730;display:block}
-.toast small{font-size:10px;color:var(--muted)}
+.toast small{font-size:10px;color:var(--muted);white-space:pre-line;overflow-wrap:anywhere}
+.toast .toast-act{margin-top:7px;padding:4px 9px;border-radius:7px;border:1px solid var(--border);background:rgba(var(--accent-rgb),.12);color:var(--accent);font-size:9.5px;font-weight:730;pointer-events:auto}
+.toast .toast-act:hover{background:rgba(var(--accent-rgb),.24)}
 .empty{padding:40px 20px;text-align:center;color:var(--faint);font-size:12px}
 .spin{animation:spin 1s linear infinite;display:inline-block}
 @keyframes spin{to{transform:rotate(360deg)}}
@@ -1075,11 +1077,12 @@ function setHead(el,src){if(!el)return;makeHead(src,u=>{if(el.isConnected&&u)el.
 function refreshHeads(){$$('[data-head-skin]').forEach(el=>setHead(el,el.dataset.headSkin))}
 
 /* ---------- UI primitives ---------- */
-function toast(title,msg,icon='✦',kind=''){
+function toast(title,msg,icon='✦',kind='',action=null){
   const t=document.createElement('div');t.className='toast';
-  t.innerHTML=`<div class="t-ico" style="color:${kind==='ok'?'var(--ok)':kind==='warn'?'var(--warn)':'var(--accent)'}">${icon}</div><div><b>${esc(title)}</b><small>${esc(msg)}</small></div>`;
+  const btn=action?`<button class="toast-act" data-act="${esc(action.act)}" ${Object.entries(action.data||{}).map(([k,v])=>`data-${esc(k)}="${esc(v)}"`).join(' ')}>${esc(action.label)}</button>`:'';
+  t.innerHTML=`<div class="t-ico" style="color:${kind==='ok'?'var(--ok)':kind==='warn'?'var(--warn)':'var(--accent)'}">${icon}</div><div><b>${esc(title)}</b><small>${esc(msg)}</small>${btn}</div>`;
   $('#toastStack').appendChild(t);
-  setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),350)},3600);
+  setTimeout(()=>{t.classList.add('out');setTimeout(()=>t.remove(),350)},action?9000:3600);
 }
 let stickyOverlay=false;
 function closeOverlay(force=false){
@@ -2257,12 +2260,12 @@ async function pickModsFor(profile){
 async function showDiagnostics(name){
   if(!api())return toast('Desktop launcher required','Run Luxis.exe to analyse game logs','!','warn');
   openModal(`${modalHead('Launch diagnostics','Automatic analysis of '+esc(name))}<div id="diagBody"><div class="empty"><span class="spin">◌</span> Reading logs…</div></div>
-   <div class="modal-foot"><button class="btn" data-act="closeOverlay">Close</button><button class="btn" data-act="openFolder" data-v="">Open logs folder</button><button class="btn primary" data-act="diagnoseRetry">Retry launch</button></div>`,true);
+   <div class="modal-foot"><button class="btn" data-act="closeOverlay">Close</button><button class="btn" data-act="openFolder" data-v="" data-p="${esc(name)}">Open logs folder</button><button class="btn" data-act="openFolder" data-v="crash-reports" data-p="${esc(name)}">Crash reports</button><button class="btn primary" data-act="diagnoseRetry">Retry launch</button></div>`,true);
   try{
     const r=JSON.parse(await api().analyzeInstance(name));
     $('#diagBody').innerHTML=`<div class="card" style="padding:15px;border-color:${r.ok?'var(--ok)':'var(--danger)'}"><div class="eyebrow">Likely cause</div><div style="font-size:13px;font-weight:720;margin-top:7px">${esc(r.cause)}</div><div class="tiny muted" style="margin-top:8px;line-height:1.6">${esc(r.fix)}</div></div>
       <div class="eyebrow" style="margin-top:16px">Last log lines</div><pre style="max-height:180px;overflow:auto;padding:12px;border-radius:11px;background:rgba(0,0,0,.25);font-size:10px;line-height:1.55;white-space:pre-wrap">${esc((r.lines||[]).join('\n'))}</pre>
-      <div class="tiny muted" style="margin-top:8px">${r.hasCrash?'Crash report found.':'No crash report.'} ${esc(r.logPath)}</div>`;
+      <div class="tiny muted" style="margin-top:8px;overflow-wrap:anywhere">${r.hasCrash?'Crash report: '+esc(r.crashPath):'No crash report.'}<br>Log: ${esc(r.logPath)}</div>`;
   }catch(e){const b=$('#diagBody');if(b)b.innerHTML=`<div class="empty">${esc(e.message||e)}</div>`}
 }
 function instanceUptime(started){
@@ -2437,8 +2440,13 @@ function onNativeMessage(e){
   if(d.type==='crash'){
     if(launchRequest?.id===d.instance)launchRequest.exited=true;
     syncInstances();
-    const msg='Exit code '+d.exitCode+'. '+(d.tail||'').split('\n').slice(-2).join(' ');
-    toast((d.instanceName||'Minecraft')+' exited',msg.slice(0,160),'!','warn');
+    const raw=(d.tail||'').split('\n').filter(Boolean);
+    const reported=raw.find(x=>/crash report saved to/i.test(x))?.split('#@!@#').pop().trim()||'';
+    const crashPath=d.crashPath||reported;
+    const lines=raw.map(x=>x.replace(/\s*#@!@#\s*/g,' ').trim()).filter(Boolean);
+    const msg='Exit code '+(d.exitCode??'?')+'\n'+lines.slice(-2).join(' · ')+(crashPath?'\nCrash report: '+crashPath:'');
+    toast((d.instanceName||'Minecraft')+' exited',msg,'!','warn',
+      {label:'View diagnostics',act:'crashDiagnose',data:{id:d.profileId||'',profile:d.instanceName||''}});
     return;
   }
    if(d.type==='java-status'){
@@ -2784,6 +2792,7 @@ const ACTIONS={
      <button class="btn danger" data-act="${mod?'deleteMod':e.kind==='resourcepacks'?'uninstallPack':'uninstallShader'}" ${mod?`data-id="${esc(e.item.id)}"`:`data-i="${e.index}"`}>Remove</button></div><div class="modal-foot"><button class="btn" data-act="closeOverlay">Close</button></div>`)},
   copyText:el=>{navigator.clipboard?.writeText(el.dataset.v||'').then(()=>toast('Copied',el.dataset.v,'⧉','ok')).catch(()=>toast('Copy blocked','Select and copy the text manually','!','warn'))},
   diagnose:()=>showDiagnostics(viewedProfile().name),
+  crashDiagnose:el=>{el.closest('.toast')?.remove();closeOverlay();showDiagnostics(state.profiles.find(x=>x.id===el.dataset.id)?.name||el.dataset.profile||viewedProfile().name)},
    pickMods:()=>pickModsFor(viewedProfile()),
   deleteMod:el=>{
     const p=viewedProfile(),m=p.mods.find(x=>x.id===el.dataset.id);if(!m)return;
@@ -2814,7 +2823,7 @@ const ACTIONS={
   findIcons:()=>enrichCustomMods(viewedProfile(),true),
   updateOne:el=>updateMods([el.dataset.id]),
   updateAllMods:async()=>updateMods(),
-  openFolder:el=>{const p=viewedProfile();bridge()?.openFolder?.(el.dataset.v,p.name);toast('Opening folder',el.dataset.v+'/ Â· '+p.name,'folder','ok')},
+  openFolder:el=>{const name=el.dataset.p||viewedProfile().name;bridge()?.openFolder?.(el.dataset.v,name);toast('Opening folder',(el.dataset.v||'instance folder')+' · '+name,'folder','ok')},
   mrTab:el=>{state.ui.mrTab=el.dataset.v;state.ui.mrCat='All';state.ui.mrLoader='All';state.ui.mrVer='All';MR.items=[];MR.offset=0;persist();renderModrinth();loadModrinth(true)},
   openMrTab:el=>{const target=viewedProfile();state.ui.mrTab=el.dataset.v;state.ui.mrCat='All';state.ui.mrLoader='All';state.ui.mrVer='All';persist();closeOverlay();navigate('modrinth');UI.installTargetId=target.id;loadModrinth(true)},
   filter:el=>{state.ui[el.dataset.key]=el.dataset.v;persist();renderModrinth();loadModrinth(true)},

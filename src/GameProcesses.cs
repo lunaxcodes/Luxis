@@ -176,9 +176,18 @@ internal sealed class GameProcesses
         {
             if (_entries.TryRemove(new KeyValuePair<string, Entry>(info.Id, entry))) TryDelete(Record(info.Id));
             entry.Process.Dispose();
+            string crashPath = "";
+            try
+            {
+                var crashDir = Path.Combine(info.Directory, "crash-reports");
+                if (Directory.Exists(crashDir))
+                    crashPath = Directory.EnumerateFiles(crashDir, "crash-*.txt")
+                        .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault() ?? "";
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             _emit((exitCode is > 0 or < 0) && Volatile.Read(ref entry.Stopping) == 0
                 ? Util.Json(new { type = "crash", instance = info.Id, profileId = info.ProfileId, instanceName = info.Name,
-                    exitCode, tail = string.Join("\n", entry.Tail.TakeLast(14)) })
+                    exitCode, crashPath, tail = string.Join("\n", entry.Tail.TakeLast(14)) })
                 : Util.Json(new { type = "instance", action = "exited", instance = info.Id }));
         }
     }
