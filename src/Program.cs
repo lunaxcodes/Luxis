@@ -28,6 +28,7 @@ public sealed class MainForm : Form
     private readonly MinecraftService _minecraft;
     private readonly ModrinthService _modrinth;
     private readonly CurseForgeService _curseforge;
+    private readonly CurseForgePackService _cfpack;
     private readonly MrpackService _mrpack;
     private readonly UpdateService _updates;
     private readonly JavaInstaller _java;
@@ -40,6 +41,7 @@ public sealed class MainForm : Form
         _minecraft = new MinecraftService(_root, _auth, Post);
         _modrinth = new ModrinthService(_minecraft);
         _curseforge = new CurseForgeService(_minecraft, _root);
+        _cfpack = new CurseForgePackService(_minecraft, _curseforge);
         _mrpack = new MrpackService(_minecraft);
         _updates = new UpdateService(_root, Post);
         _java = new JavaInstaller(_root, Post);
@@ -114,7 +116,7 @@ public sealed class MainForm : Form
             _web.CoreWebView2.SetVirtualHostNameToFolderMapping("luxis.local", appFiles, CoreWebView2HostResourceAccessKind.Allow);
             _web.CoreWebView2.SetVirtualHostNameToFolderMapping("lunax.local", appFiles, CoreWebView2HostResourceAccessKind.Allow);
             await MigrateLocalStorageAsync();
-            _web.CoreWebView2.AddHostObjectToScript("bridge", new Bridge(this, _auth, _minecraft, _modrinth, _curseforge, _mrpack, _updates, _java, _root));
+            _web.CoreWebView2.AddHostObjectToScript("bridge", new Bridge(this, _auth, _minecraft, _modrinth, _curseforge, _cfpack, _mrpack, _updates, _java, _root));
             await _web.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
                 "window.__luxis = window.chrome?.webview?.hostObjects?.bridge || null;" +
                 "window.__luxisSync = window.chrome?.webview?.hostObjects?.sync?.bridge || window.__luxis || null;");
@@ -188,14 +190,15 @@ public sealed class Bridge
     private readonly MinecraftService _minecraft;
     private readonly ModrinthService _modrinth;
     private readonly CurseForgeService _curseforge;
+    private readonly CurseForgePackService _cfpack;
     private readonly MrpackService _mrpack;
     private readonly UpdateService _updates;
     private readonly JavaInstaller _java;
     private readonly string _root;
     private bool _javaScanStarted;
 
-    public Bridge(MainForm form, AuthService auth, MinecraftService minecraft, ModrinthService modrinth, CurseForgeService curseforge, MrpackService mrpack, UpdateService updates, JavaInstaller java, string root)
-    { _form = form; _auth = auth; _minecraft = minecraft; _modrinth = modrinth; _curseforge = curseforge; _mrpack = mrpack; _updates = updates; _java = java; _root = root; }
+    public Bridge(MainForm form, AuthService auth, MinecraftService minecraft, ModrinthService modrinth, CurseForgeService curseforge, CurseForgePackService cfpack, MrpackService mrpack, UpdateService updates, JavaInstaller java, string root)
+    { _form = form; _auth = auth; _minecraft = minecraft; _modrinth = modrinth; _curseforge = curseforge; _cfpack = cfpack; _mrpack = mrpack; _updates = updates; _java = java; _root = root; }
 
     // ---- native window ----
     public void minimize() => _form.MinimizeWindow();
@@ -383,6 +386,7 @@ public sealed class Bridge
     // ---- curseforge ----
     public string curseForgeStatus() => _curseforge.Status();
     public string setCurseForgeKey(string key) => _curseforge.SetKey(key);
+    public Task<string> testCurseForgeKey() => _curseforge.TestKey();
     public Task<string> searchCurseForge(string query, string type, string loader, string version, string category, int offset)
         => _curseforge.Search(query, type, loader, version, category, offset);
     public Task<string> curseForgeVersions(string projectId, string version, string loader, bool relaxed = false)
@@ -488,6 +492,32 @@ public sealed class Bridge
     }
 
     public Task<string> importMrpack(string path) => _mrpack.Import(path);
+    public Task<string> importCurseForgePack(string path) => _cfpack.Import(path);
+
+    public Task<string> pickCurseForgePack()
+    {
+        var tcs = new TaskCompletionSource<string>();
+        _form.BeginInvoke(new Action(() =>
+        {
+            try
+            {
+                using var dialog = new OpenFileDialog
+                {
+                    Title = "Import CurseForge modpack (.zip)",
+                    Filter = "CurseForge modpack (*.zip)|*.zip",
+                    CheckFileExists = true
+                };
+                if (dialog.ShowDialog(_form) != DialogResult.OK) { tcs.SetResult("{\"cancelled\":true}"); return; }
+                _ = _cfpack.Import(dialog.FileName).ContinueWith(t =>
+                {
+                    if (t.IsFaulted) tcs.SetException(t.Exception!.InnerException ?? t.Exception);
+                    else tcs.SetResult(t.Result);
+                });
+            }
+            catch (Exception ex) { tcs.SetException(ex); }
+        }));
+        return tcs.Task;
+    }
 
     public Task<string> pickMrpack()
     {

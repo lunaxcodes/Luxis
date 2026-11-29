@@ -1190,7 +1190,7 @@ function renderProfiles(){
   const shown=state.profiles.filter(p=>!q||(p.name+' '+p.version+' '+(p.mods||[]).map(m=>m.title||m.id).join(' ')).toLowerCase().includes(q));
   $('#view-profiles').innerHTML=`
    <div class="view-head"><div><div class="view-title">Instance <em>library</em></div><div class="view-desc">Fully isolated profiles — each with its own mods, packs, shaders, config and saves.</div></div>
-   <div class="view-actions"><button class="btn" data-act="importMrpack">Import .mrpack</button><button class="btn primary" data-act="newProfile">＋ New profile</button></div></div>
+   <div class="view-actions"><button class="btn" data-act="importCfPack">Import CurseForge pack</button><button class="btn" data-act="importMrpack">Import .mrpack</button><button class="btn primary" data-act="newProfile">＋ New profile</button></div></div>
    <div class="profile-grid">${shown.map((p,i)=>`
     <div class="card profile-card lift" data-act="openDrawer" data-id="${p.id}" style="animation-delay:${i*55}ms">
       <div class="profile-banner" style="background:${bannerStyle(p)}">${p.id===state.activeProfile?'<span class="ribbon">ACTIVE</span>':''}</div>
@@ -1283,7 +1283,7 @@ async function loadModrinth(reset=true){
 
   if(reset){MR.items=[];MR.offset=0}
   if(MR.loading)return;MR.loading=true;MR.error='';renderModrinth();
-  if(u.mrSource==='curseforge'&&!a){MR.items=[];MR.total=0;MR.loading=false;MR.error='CurseForge search needs Luxis.exe and your API key in Settings.';renderModrinth();return}
+  if(u.mrSource==='curseforge'&&!a){MR.items=[];MR.total=0;MR.loading=false;MR.error='CurseForge needs a free API key. Add it in Settings → Content sources.';renderModrinth();return}
   try{
     let r;
     if(a){
@@ -1310,7 +1310,7 @@ function renderModrinth(){
      '<span class="chip ok">● LIVE</span>'</div>
    <div class="tabs">${tabs.map(([k,l,ic])=>`<button class="tab ${u.mrTab===k?'active':''}" data-act="mrTab" data-v="${k}">${ic} ${l}</button>`).join('')}</div>
    <div class="filter-bar">${contentFilters(type).map(([label,opts,key])=>`<div class="filter-group"><span class="filter-label">${label}</span>${opts.map(o=>`<button class="filter-chip ${u[key]===o?'on':''}" data-act="filter" data-key="${key}" data-v="${esc(o)}">${esc(o)}</button>`).join('')}</div>`).join('')}</div>
-   <div class="tiny muted" style="margin-bottom:13px">${MR.loading?'Searching '+(u.mrSource==='curseforge'?'CurseForge':'Modrinth')+'…':MR.error?`<span style="color:var(--danger)">${esc(MR.error)}</span>`:`${MR.total} results · newest compatible release selected for ${esc(p.version)}`}</div>
+   <div class="tiny muted" style="margin-bottom:13px">${MR.loading?'Searching '+(u.mrSource==='curseforge'?'CurseForge':'Modrinth')+'…':MR.error?`<span style="color:var(--danger)">${esc(MR.error)}</span>${u.mrSource==='curseforge'?' <button class="btn sm" data-act="gotoCfSettings">Add API key</button>':''}`:`${MR.total} results · newest compatible release selected for ${esc(p.version)}`}</div>
    <div class="content-grid">${MR.items.length?MR.items.map(liveCard).join(''):MR.loading?'<div class="empty"><span class="spin">◌</span> Loading…</div>':'<div class="empty">No results. Try another search or clear a filter.</div>'}</div>
    ${MR.items.length<MR.total&&!MR.loading?`<div style="display:flex;justify-content:center;margin-top:20px"><button class="btn" data-act="loadMore">Load more results ↓</button></div>`:''}`;
 }
@@ -1638,7 +1638,8 @@ function openAddContent(){
      <button class="add-card" data-act="openMrTab" data-v="mods"><span class="ai">◈</span><b>Browse Modrinth</b><small>Search thousands of mods, texture packs and shaders with automatic version targeting.</small></button>
      <button class="add-card" data-act="openCfTab" data-v="mods"><span class="ai">✦</span><b>Browse CurseForge</b><small>Search CurseForge projects with your API key. Installs straight into this profile.</small></button>
      <button class="add-card" data-act="pickMods"><span class="ai">⇪</span><b>Upload files</b><small>Choose .jar files from your computer. They are copied into this profile's mods folder.</small></button>
-     <button class="add-card" data-act="importMrpack"><span class="ai">▤</span><b>Import .mrpack</b><small>Install a modpack manifest and download every file it references.</small></button>
+     <button class="add-card" data-act="importCfPack"><span class="ai">✦</span><b>Import CurseForge pack</b><small>Choose a CurseForge .zip export. Mods and configs install automatically (needs API key).</small></button>
+     <button class="add-card" data-act="importMrpack"><span class="ai">▤</span><b>Import .mrpack</b><small>Install a Modrinth .mrpack and download every file it references.</small></button>
    </div><div class="modal-foot"><button class="btn" data-act="closeOverlay">Close</button></div>`);
 }
 function instFolderPanel(kind,p){
@@ -1647,7 +1648,7 @@ function instFolderPanel(kind,p){
   if(kind==='share')return `<div class="card set-card"><h3>Share this profile</h3><div class="sub">Export the profile layout without touching your worlds or Minecraft settings.</div>
     <div class="view-actions" style="margin-top:12px"><button class="btn primary" data-act="exportProfile" data-id="${esc(p.id)}">Export profile</button><button class="btn" data-act="dupProfile" data-id="${esc(p.id)}">Duplicate</button><button class="btn" data-act="copyText" data-v="${esc(p.name)}">Copy profile name</button></div></div>`;
   return `<div class="folder-list">${folders.map(f=>`<button class="folder-card" data-act="openFolder" data-v="${f}"><span class="fi">▤</span><span><b>${f}/</b><small>Open in File Explorer</small></span></button>`).join('')}</div>
-    <div class="view-actions" style="margin-top:14px">${kind==='logs'?`<button class="btn" data-act="diagnose">Diagnose launch</button>`:''}${kind==='files'?`<button class="btn primary" data-act="pickMods">Upload files</button><button class="btn" data-act="importMrpack">Import .mrpack</button>`:''}</div>`;
+    <div class="view-actions" style="margin-top:14px">${kind==='logs'?`<button class="btn" data-act="diagnose">Diagnose launch</button>`:''}${kind==='files'?`<button class="btn primary" data-act="pickMods">Upload files</button><button class="btn" data-act="importCfPack">Import CurseForge pack</button><button class="btn" data-act="importMrpack">Import .mrpack</button>`:''}</div>`;
 }
 function renderInstance(){
   const p=state.profiles.find(x=>x.id===UI.instanceId)||activeProfile();
@@ -1838,10 +1839,15 @@ function renderSettings(){
       <div class="view-actions" style="margin-top:10px"><button class="btn primary" data-act="msLogin">Sign in with Microsoft</button><button class="btn" data-act="addAccount">Add offline / dev account</button></div>
       <div class="form-field" style="margin-top:14px;max-width:520px"><label>Microsoft client ID (optional override)</label><input id="msClientId" placeholder="Azure app client ID - leave blank for public default" value="${esc(clientIdPreview())}"><div class="tiny muted" style="margin-top:5px">Use your own Azure app registration for production. Stored in local app data, never in the browser.</div><button class="btn sm" style="margin-top:7px" data-act="saveClientId">Save client ID</button></div><div class="form-field" style="margin-top:10px;max-width:520px"><label>Microsoft sign-in audience</label><select data-act="saveTenant"><option value="consumers" ${clientTenant()==='consumers'?'selected':''}>consumers - personal accounts</option><option value="common" ${clientTenant()==='common'?'selected':''}>common - personal + work/school</option><option value="organizations" ${clientTenant()==='organizations'?'selected':''}>organizations - work/school only</option></select><div class="tiny muted" style="margin-top:4px">Must match your Azure app's Supported account types.</div></div>
    </div>
-   <div class="card set-card" style="grid-column:1/-1"><h3>Content sources</h3><div class="sub">Modrinth works without setup. CurseForge needs a free personal API key from the CurseForge for Studios developer console. It is DPAPI-encrypted under %LOCALAPPDATA%\Luxis and never leaves this computer.</div>
+   <div class="card set-card" style="grid-column:1/-1"><h3>Content sources</h3><div class="sub">Modrinth needs no setup. For CurseForge, get a free personal key — about one minute. It is encrypted on this PC and only sent to api.curseforge.com.</div>
       <div class="tiny muted" id="cfStatus" style="margin-top:10px">Checking CurseForge…</div>
-      <div class="form-field" style="margin-top:10px;max-width:520px"><label>CurseForge API key</label><input id="cfApiKey" type="password" placeholder="Paste your CurseForge API key" autocomplete="off"><button class="btn sm primary" style="margin-top:7px" data-act="saveCurseForgeKey">Save key</button><button class="btn sm ghost" style="margin-top:7px" data-act="clearCurseForgeKey">Clear</button></div>
-      <div class="tiny muted" style="margin-top:8px">Need a key? Open the developer console in your browser. Luxis only sends it to api.curseforge.com.</div>
+      <div class="tiny" style="margin-top:12px;line-height:1.9;max-width:640px">
+        <div><b>1.</b> <button class="btn sm" data-act="openCfConsole">Open CurseForge developer console ↗</button> and sign in with your CurseForge account.</div>
+        <div><b>2.</b> Open <b>API Keys</b> → <b>Generate new key</b>, name it "Luxis", and copy the whole key.</div>
+        <div><b>3.</b> Paste it below and click <b>Save &amp; test</b>.</div>
+      </div>
+      <div class="form-field" style="margin-top:10px;max-width:520px"><label>CurseForge API key</label><input id="cfApiKey" type="password" placeholder="Paste the whole key here (starts with eyJ...)" autocomplete="off"><button class="btn sm primary" style="margin-top:7px" data-act="saveCurseForgeKey">Save &amp; test</button><button class="btn sm ghost" style="margin-top:7px" data-act="clearCurseForgeKey">Clear</button></div>
+      <div class="tiny muted" style="margin-top:8px">Can't find API Keys? They are in the developer console menu after you sign in. The key stays encrypted under %LOCALAPPDATA%\Luxis.</div>
    </div>
   </div>`;
   refreshHeads();
@@ -2730,6 +2736,27 @@ function exportProfileById(id){
   setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Profile exported',a.download,'↓','ok');
 }
 
+/* Native modpack import: CurseForge .zip exports and Modrinth .mrpack files. */
+function applyImportedPack(raw,source){
+  const j=JSON.parse(raw);if(j.cancelled)return;
+  const src=j.profile||j;
+  const entries=Array.isArray(src.mods)?src.mods:(Array.isArray(src.files)?src.files:[]);
+  const mods=entries.map(m=>{
+    const file=m.file||m.path?.split('/').pop()||'';
+    return {id:m.id||file.replace(/\.jar$/i,'')||String(m.projectId||'mod'),title:m.title||m.id||file.replace(/\.jar$/i,''),file,v:m.v||m.version||'',on:m.on!==false,source:m.source||source,projectId:m.projectId||'',cfFileId:m.cfFileId||'',sha1:m.sha1||'',sha512:m.sha512||''};
+  });
+  const p={id:uid('p'),name:src.name||'Imported modpack',icon:src.icon||'⬡',banner:'linear-gradient(135deg,#0d9488,#38bdf8)',version:src.version||'26.3',loader:src.loader||'fabric',loaderVersion:src.loaderVersion||'0.19.5',ram:6,jvm:'aikar',res:'1920x1080',accountId:'',mods,packs:[],shaders:[],created:'imported'};
+  state.profiles.push(p);state.activeProfile=p.id;persist();renderAll();
+  toast('Modpack imported',p.name+' · '+mods.length+' mods','⇪','ok');
+  if((src.warnings||[]).length)toast('Import notes',src.warnings[0],'⚠','warn');
+}
+async function importPack(kind){
+  const host=api(),fn=kind==='curseforge'?host?.pickCurseForgePack:host?.pickMrpack;
+  if(!fn)return toast('Desktop launcher required','Run Luxis.exe to import a modpack from .zip or .mrpack','!','warn');
+  try{toast('Importing modpack','Choose the '+kind+' pack file','⇪');applyImportedPack(await fn(),kind)}
+  catch(e){toast('Import failed',e.message||String(e),'⚠','warn')}
+}
+
 const ACTIONS={
  addLuxisMod:el=>changeLuxisMod(el,'install'),
  updateLuxisMod:el=>changeLuxisMod(el,'update'),
@@ -2965,11 +2992,32 @@ const ACTIONS={
   themeSelect:el=>{state.theme[el.dataset.k]=Number(el.value);persist();applyTheme()},
   mrSource:el=>{state.ui.mrSource=el.dataset.v;MR.items=[];MR.offset=0;MR.error='';persist();loadModrinth(true);toast('Source switched',el.dataset.v==='curseforge'?'CurseForge':'Modrinth','◈','ok')},
   openCfTab:el=>{const target=viewedProfile();state.ui.mrSource='curseforge';state.ui.mrTab=el.dataset.v||'mods';state.ui.mrCat='All';state.ui.mrLoader='All';state.ui.mrVer='All';persist();UI.installTargetId=target.id;closeOverlay();navigate('modrinth');loadModrinth(true)},
-  saveCurseForgeKey:()=>{const v=$('#cfApiKey')?.value.trim();if(!v)return toast('Key required','Paste your CurseForge API key first','!','warn');try{const r=JSON.parse(native()?.setCurseForgeKey?.(v)||'{}');if(!r.ok)throw new Error(r.message||'Could not save');$('#cfApiKey').value='';toast('CurseForge ready','Your key is encrypted on this computer','✓','ok');renderSettings()}catch(e){toast('Could not save key',e.message||String(e),'!','warn')}},
-  clearCurseForgeKey:()=>{try{native()?.setCurseForgeKey?.('');toast('Key removed','CurseForge search is disabled','X','ok');renderSettings()}catch(e){toast('Could not clear key',e.message||String(e),'!','warn')}},
+  openCfConsole:()=>{const u='https://console.curseforge.com/';if(native()?.openUrl)native().openUrl(u);else window.open(u,'_blank')},
+  gotoCfSettings:()=>{closeOverlay();navigate('settings')},
+  saveCurseForgeKey:async()=>{
+    const v=$('#cfApiKey')?.value.trim();
+    if(!v)return toast('Key required','Paste your CurseForge API key first','!','warn');
+    try{
+      const r=JSON.parse(native()?.setCurseForgeKey?.(v)||'{}');
+      if(!r.ok)throw new Error(r.message||'Could not save');
+      $('#cfApiKey').value='';
+      let status='Key saved and encrypted on this computer.';
+      if(native()?.testCurseForgeKey){
+        try{
+          const t=JSON.parse(await native().testCurseForgeKey());
+          status=t.message||status;
+          toast(t.ok?'CurseForge ready':'Key saved but not verified',status,t.ok?'✓':'!',t.ok?'ok':'warn');
+        }catch(e){status+=' (verification failed: '+(e.message||e)+')';toast('Key saved',status,'!','warn')}
+      }else toast('CurseForge ready',status,'✓','ok');
+      const b=$('#cfStatus');if(b)b.textContent=status;
+      renderSettings();
+    }catch(e){toast('Could not save key',e.message||String(e),'!','warn')}
+  },
+  clearCurseForgeKey:()=>{try{native()?.setCurseForgeKey?.('');const b=$('#cfStatus');if(b)b.textContent='CurseForge needs an API key — follow the steps above.';toast('Key removed','CurseForge search is disabled','X','ok');renderSettings()}catch(e){toast('Could not clear key',e.message||String(e),'!','warn')}},
   newProfile:()=>newProfileModal(),
   createProfile:()=>createProfileFromModal(),
-  importMrpack:()=>{const i=$('#mrpackInput');if(!i)return toast('Desktop launcher required','Run Luxis.exe to import modpacks','!','warn');i.click()},
+  importMrpack:()=>{if(api()?.pickMrpack)return importPack('modrinth');const i=$('#mrpackInput');if(!i)return toast('Desktop launcher required','Run Luxis.exe to import modpacks','!','warn');i.click()},
+  importCfPack:()=>importPack('curseforge'),
   setActiveProfile:el=>setActiveProfile(el.dataset.id),
   dupProfile:el=>{const p=state.profiles.find(x=>x.id===el.dataset.id);if(!p)return;const c={...p,id:uid('p'),name:p.name+' copy',mods:(p.mods||[]).map(m=>({...m})),packs:(p.packs||[]).slice(),shaders:(p.shaders||[]).slice()};state.profiles.push(c);persist();closeOverlay();renderAll();toast('Profile duplicated',c.name,'⧉','ok')},
   exportProfile:el=>exportProfileById(el.dataset.id),

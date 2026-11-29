@@ -102,7 +102,7 @@ internal static class Util
     }
 
     public static async Task Download(string url, string path, string sha1 = null, string sha512 = null,
-        Action<long, long> progress = null)
+        Action<long, long> progress = null, string apiKey = null)
     {
         if (File.Exists(path) &&
             (string.IsNullOrEmpty(sha1) || HashFile(path, "sha1").Equals(sha1, StringComparison.OrdinalIgnoreCase)) &&
@@ -118,7 +118,7 @@ internal static class Util
             try
             {
                 TryDelete(tmp);
-                using (var res = await Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
+                using (var res = await DownloadRequest(url, apiKey))
                 {
                     if (!res.IsSuccessStatusCode)
                         throw new Exception($"Download failed ({(int)res.StatusCode}) {url}");
@@ -150,6 +150,14 @@ internal static class Util
             }
         }
         throw new Exception($"Download failed after 3 attempts: {failure?.Message}");
+    }
+
+    private static Task<HttpResponseMessage> DownloadRequest(string url, string apiKey)
+    {
+        if (string.IsNullOrWhiteSpace(apiKey)) return Http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.TryAddWithoutValidation("x-api-key", apiKey);
+        return Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
     }
 
     private static void TryDelete(string path)

@@ -32,13 +32,43 @@ public sealed class CurseForgeService
     }
 
     public bool Configured => !string.IsNullOrWhiteSpace(_key);
+    public string Key => _key;
 
     public string Status() => Util.Json(new
     {
         configured = Configured,
         message = Configured ? "CurseForge is ready. Your key stays on this computer." :
-                "Open Settings → Accounts & content to add a free CurseForge API key."
+                "Open Settings → Content sources to add a free CurseForge API key."
     });
+
+    public async Task<string> TestKey()
+    {
+        if (!Configured) return Util.Json(new { ok = false, message = "No key saved yet." });
+        try
+        {
+            await Get("/mods/search?gameId=432&pageSize=1");
+            return Util.Json(new { ok = true, message = "Key works. CurseForge search and modpack imports are ready." });
+        }
+        catch (Exception ex) { return Util.Json(new { ok = false, message = Util.Truncate(ex.Message, 160) }); }
+    }
+
+    public async Task<string> ProjectJson(string projectId)
+    {
+        var doc = await Get($"/mods/{Encode(projectId)}");
+        return doc.GetProperty("data").GetRawText();
+    }
+
+    public async Task<string> FileJson(string projectId, string fileId)
+    {
+        var doc = await Get($"/mods/{Encode(projectId)}/files/{Encode(fileId)}");
+        return doc.GetProperty("data").GetRawText();
+    }
+
+    public async Task<string> DownloadUrl(string projectId, string fileId)
+    {
+        var doc = await Get($"/mods/{Encode(projectId)}/files/{Encode(fileId)}/download-url");
+        return doc.GetProperty("data").GetString() ?? "";
+    }
 
     public string SetKey(string key)
     {
@@ -260,7 +290,7 @@ public sealed class CurseForgeService
             url = link.Str("data");
         }
         if (string.IsNullOrWhiteSpace(url)) throw new Exception("CurseForge did not return a download URL for " + fileName);
-        await Util.Download(url, target, Hash(file, 1));
+        await Util.Download(url, target, Hash(file, 1), null, null, _key);
 
         installed.Add(new
         {
