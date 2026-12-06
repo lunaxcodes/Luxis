@@ -604,6 +604,30 @@ button:disabled{cursor:not-allowed;opacity:.45}
 .update-progress .track{height:8px;border-radius:8px;background:rgba(255,255,255,.09);overflow:hidden}
 .update-progress .track i{display:block;height:100%;width:0%;border-radius:8px;background:linear-gradient(90deg,var(--accent),var(--accent-2));transition:width .2s linear}
 .update-progress .caption{display:flex;justify-content:space-between;gap:10px;margin-bottom:8px;font-size:11px;font-weight:700}
+
+/* ---------- polish & accessibility ---------- */
+/* Tooltips: dwell briefly before appearing so they don't flash over content
+   when the pointer simply crosses the sidebar, but dismiss immediately. */
+.nav-item::after{transition:opacity var(--e1) ease,transform var(--e1) ease;
+  box-shadow:0 16px 40px -14px #000,inset 0 1px 0 rgba(255,255,255,.06)}
+.nav-item:hover::after{transition:opacity var(--e2) var(--spring) .3s,transform var(--e2) var(--spring) .3s}
+
+/* Stable scrollbar gutter avoids layout shift when a view overflows. */
+.view{scrollbar-gutter:stable}
+
+/* Subtle top-edge highlight gives glass surfaces real depth. */
+.card{box-shadow:inset 0 1px 0 rgba(255,255,255,.045)}
+.card:hover{box-shadow:0 18px 46px -18px rgba(var(--accent-rgb),.28),inset 0 1px 0 rgba(255,255,255,.08)}
+
+/* Primary actions get the same light-catching edge. */
+.btn.primary{box-shadow:0 8px 26px -10px rgba(var(--accent-rgb),.8),inset 0 1px 0 rgba(255,255,255,.22)}
+.btn.primary:hover{box-shadow:0 12px 34px -8px rgba(var(--accent-rgb),.9),inset 0 1px 0 rgba(255,255,255,.28)}
+
+/* Respect the operating system's reduced-motion preference. */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
+  .blob,.particles{display:none}
+}
 </style>
 </head>
 <body>
@@ -1706,6 +1730,19 @@ function renderInstance(){
   if(api()&&!ENRICHED.has(p.id)){ENRICHED.add(p.id);enrichCustomMods(p)}
 }
 let luxisModRender=0,luxisModFilter='all',luxisModBusy=false,luxisModEntries=[];
+const FABRIC_API_IDS=['P7dR8mSH','fabricapi'];
+const isFabricApi=m=>m&&FABRIC_API_IDS.includes(m.id);
+function applyFabricApiInstall(pr,dep){
+  let added=0;
+  for(const item of dep.installed||[]){
+    if(item.type!=='mods')continue;
+    const existing=pr.mods.find(isFabricApi);
+    if(existing)Object.assign(existing,{id:FABRIC_API_IDS[0],title:item.title||'Fabric API',file:item.file,v:item.version,on:true,sha512:item.sha512,icon:item.icon});
+    else pr.mods.push({id:FABRIC_API_IDS[0],title:item.title||'Fabric API',file:item.file,v:item.version,on:true,sha512:item.sha512,icon:item.icon});
+    added++;
+  }
+  return {added,warnings:dep.warnings||[]};
+}
 const canUpdateLuxisMod=(pr,st)=>pr.loader==='fabric'&&st.supported&&st.fabricApi&&!st.wrongBuild&&st.installed&&!st.current&&!(st.pendingUpdate&&st.inUse);
 function luxisModRow(pr,st){
   const profile=esc(pr.id);
@@ -1720,16 +1757,16 @@ function luxisModRow(pr,st){
   else if(st.error){label='Check failed';tone='warn'}
   else if(st.wrongBuild){label='Wrong build';tone='warn'}
   else if(!supported){label=st.supported?'Fabric required':'Unsupported version';tone='warn'}
-  else if(!st.fabricApi){label='Fabric API needed';tone='warn'}
+  else if(!st.fabricApi){label=st.installed?'Fabric API needed':'Fabric API will be installed';tone='warn'}
   else if(st.pendingUpdate){label='Queued for next launch';tone='warn'}
   else if(st.installed&&!st.current){label=st.inUse?'In use · update available':st.enabled?'Update available':'Disabled · update available';tone='warn'}
   else if(st.installed){label=st.enabled?'Up to date':'Disabled';tone=st.enabled?'ok':''}
-  if(ready){
+  if(ready||supported&&!st.fabricApi&&!st.installed){
     if(!st.installed)actions+=button('addLuxisMod','Install','primary');
     else if(canUpdateLuxisMod(pr,st))actions+=button('updateLuxisMod',st.inUse?'Queue update':st.pendingUpdate?'Apply now':'Update','primary');
     else if(st.current&&!st.enabled)actions+=button('addLuxisMod','Enable','primary');
   }
-  if(supported&&!st.fabricApi)actions+=button('downloadFabricApi','Download Fabric API','primary');
+  if(supported&&!st.fabricApi&&st.installed)actions+=button('downloadFabricApi','Install Fabric API','primary');
   if(st.installed)actions+=button('openLuxisConfigs','Configs','ghost');
   if(st.installed||st.wrongBuild)actions+=button('removeLuxisMod','Remove','danger ghost');
   const builds=st.bundledVersion?` · ${st.installed?'Installed '+esc(st.installedVersion||'unknown')+' · ':''}Bundled ${esc(st.bundledVersion)}`:'';
@@ -1761,7 +1798,7 @@ async function renderLuxisMod(){
       <div class="luxis-mod-feature"><b>Distinct game icon</b><small>Minecraft gets its own teal moon-and-star icon, different from the purple launcher.</small></div>
     </div>
     <div class="card set-card"><h3>Profile installations</h3>
-      <div class="luxis-mod-summary">If Minecraft has the mod open, you can queue the update. Close the game, then use Play in Luxis to apply it before the next launch. Requires Fabric Loader 0.19.5+ and the matching Fabric API for 1.21.11 or 26.3.</div>
+       <div class="luxis-mod-summary">New installs also download the matching Fabric API; existing profiles with a missing API use the Install Fabric API button. If Minecraft has the mod open, you can queue the update. Close the game, then use Play in Luxis to apply it before the next launch. Requires a Fabric profile for 1.21.11 or 26.3. Server-side peer cosmetics require a separate server-owner installation.</div>
       <div class="luxis-mod-filters" aria-label="Filter profiles">
         <button class="btn sm" data-act="filterLuxisMods" data-v="all">All profiles</button>
         <button class="btn sm" data-act="filterLuxisMods" data-v="installed">Installed</button>
@@ -2645,8 +2682,27 @@ async function changeLuxisMod(el,action){
   if(luxisModBusy)return;
   const removing=action==='remove',updating=action==='update';
   if(UI.launching||(!updating&&UI.running))return toast('Minecraft is running','Close the game before changing Luxis Mod','!','warn');
-  el.disabled=true;
+  el.disabled=true;luxisModBusy=true;
   try{
+    if(!removing&&!updating){
+      let status=JSON.parse(await host.luxisModStatus(pr.name,pr.version));
+      if(!status.fabricApi){
+        const enabled=JSON.parse(await host.enableFabricApi(pr.name));
+        if(enabled.ok){
+          pr.mods.filter(isFabricApi).forEach(m=>m.on=true);
+          status=JSON.parse(await host.luxisModStatus(pr.name,pr.version));
+        }
+      }
+      if(!status.fabricApi){
+        const dep=JSON.parse(await host.installModrinth(JSON.stringify({id:FABRIC_API_IDS[0],title:'Fabric API',projectType:'mod'}),JSON.stringify(pr)));
+        const result=applyFabricApiInstall(pr,dep);
+        if(!result.added)
+          throw new Error(result.warnings[0]||'Fabric API download did not install a compatible mod file.');
+        if(!JSON.parse(await host.luxisModStatus(pr.name,pr.version)).fabricApi)
+          throw new Error('Fabric API download did not install a compatible mod file.');
+        VIEW_DIRTY.add('instance');persist();
+      }
+    }
     const raw=removing?await host.removeLuxisMod(pr.name):updating?await host.updateLuxisMod(pr.name,pr.version):await host.installLuxisMod(pr.name,pr.version);
     const r=JSON.parse(raw);
     if(!r.ok)return toast('Luxis Mod could not be changed',r.error||'Unknown error','!','warn');
@@ -2659,7 +2715,7 @@ async function changeLuxisMod(el,action){
     if(UI.view==='luxismod')renderLuxisMod();else VIEW_DIRTY.add('luxismod');
     toast(`Luxis Mod ${removing?'removed':updating?'updated':'ready'}`,removing?pr.name:`${pr.name} · v${r.version} · ${r.enabled?'relaunch Minecraft':'still disabled'}`,'OK','ok');
   }catch(e){toast('Luxis Mod could not be changed',e.message||String(e),'!','warn')}
-  finally{el.disabled=false}
+  finally{el.disabled=false;luxisModBusy=false}
 }
 
 async function updateAllLuxisMods(){
@@ -2690,19 +2746,22 @@ async function downloadFabricApi(el){
   const host=api();
   if(!host)return toast('Desktop launcher required','Open Luxis.exe to install Fabric API','!','warn');
   if(UI.running||UI.launching||luxisModBusy)return toast('Minecraft is running','Close the game before installing Fabric API','!','warn');
-  el.disabled=true;
+  el.disabled=true;luxisModBusy=true;
   try{
-    const raw=await host.installModrinth(JSON.stringify({id:'P7dR8mSH',title:'Fabric API',projectType:'mod'}),JSON.stringify(pr));
-    const r=JSON.parse(raw);
-    (r.installed||[]).forEach(item=>{
-      if(item.type!=='mods'||pr.mods.some(m=>m.id===item.projectId))return;
-      pr.mods.push({id:item.projectId,title:item.title||'Fabric API',file:item.file,v:item.version,on:true,sha512:item.sha512,icon:item.icon});
-    });
+    const enabled=JSON.parse(await host.enableFabricApi(pr.name));
+    if(enabled.ok)pr.mods.filter(isFabricApi).forEach(m=>m.on=true);
+    let status=JSON.parse(await host.luxisModStatus(pr.name,pr.version));
+    if(!status.fabricApi){
+      const r=JSON.parse(await host.installModrinth(JSON.stringify({id:FABRIC_API_IDS[0],title:'Fabric API',projectType:'mod'}),JSON.stringify(pr)));
+      const result=applyFabricApiInstall(pr,r);
+      if(!result.added)throw new Error(result.warnings[0]||'No compatible Fabric API file was installed.');
+      status=JSON.parse(await host.luxisModStatus(pr.name,pr.version));
+    }
     VIEW_DIRTY.add('instance');persist();
     if(UI.view==='luxismod')renderLuxisMod();else VIEW_DIRTY.add('luxismod');
-    toast('Fabric API installed',pr.name+' · '+(r.installed||[]).length+' file(s)','✓','ok');
+    toast('Fabric API installed',pr.name+(status.fabricApi?' · ready':' · check version'),'✓',status.fabricApi?'ok':'warn');
   }catch(e){toast('Download failed',e.message||String(e),'!','warn')}
-  finally{el.disabled=false}
+  finally{el.disabled=false;luxisModBusy=false}
 }
 
 

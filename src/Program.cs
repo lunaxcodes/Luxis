@@ -298,6 +298,8 @@ public sealed class Bridge
     public string luxisModStatus(string profileName, string version) => BundledLuxisMod.Status(ModsDir(profileName), version);
     public string installLuxisMod(string profileName, string version) => BundledLuxisMod.Install(ModsDir(profileName), version, enable: true);
     public string updateLuxisMod(string profileName, string version) => BundledLuxisMod.Install(ModsDir(profileName), version, enable: false);
+    public string enableFabricApi(string profileName) => BundledLuxisMod.EnableFabricApi(ModsDir(profileName));
+    public string clearPendingLuxisUpdate(string profileName) => BundledLuxisMod.ClearPendingUpdate(ModsDir(profileName));
     public string removeLuxisMod(string profileName) => BundledLuxisMod.Remove(ModsDir(profileName));
 
     private static bool IsValidJar(string path)

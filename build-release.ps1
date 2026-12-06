@@ -16,6 +16,7 @@ Write-Host "== Building Luxis $version ==" -ForegroundColor Cyan
 dotnet publish src\Luxis.csproj -c Release -r win-x64 --self-contained true `
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
   -p:DebugType=none -o publish -v quiet -clp:ErrorsOnly
+if ($LASTEXITCODE -ne 0) { throw "dotnet publish failed with exit code $LASTEXITCODE" }
 
 New-Item -ItemType Directory -Force -Path 'release','installer' | Out-Null
 try { Copy-Item 'publish\Luxis.exe' 'Luxis.exe' -Force }

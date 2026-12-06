@@ -49,6 +49,34 @@ internal static class BundledLuxisMod
     private static bool HasFabricApi(string dir) =>
         Directory.Exists(dir) && Directory.EnumerateFiles(dir, "fabric-api*.jar").Any();
 
+    internal static string EnableFabricApi(string dir)
+    {
+        try
+        {
+            if (!Directory.Exists(dir)) return Fail("This profile has no mods folder.");
+            var disabled = Directory.EnumerateFiles(dir, "fabric-api*.jar.disabled").FirstOrDefault();
+            if (disabled == null) return Util.Json(new { ok = false, found = false });
+            var active = disabled[..^".disabled".Length];
+            if (File.Exists(active)) File.Delete(disabled);
+            else File.Move(disabled, active);
+            return Util.Json(new { ok = true, found = true, file = Path.GetFileName(active) });
+        }
+        catch (IOException ex) { return Fail(ex.Message); }
+        catch (UnauthorizedAccessException ex) { return Fail(ex.Message); }
+    }
+
+    internal static string ClearPendingUpdate(string dir)
+    {
+        try
+        {
+            foreach (var file in new[] { Legacy, Modern })
+                TryDelete(Path.Combine(dir, file + PendingSuffix));
+            return Util.Json(new { ok = true });
+        }
+        catch (IOException) { return Util.Json(new { ok = false }); }
+        catch (UnauthorizedAccessException) { return Util.Json(new { ok = false }); }
+    }
+
     private static bool HasWrongBuild(string dir, string file) =>
         file == null
             ? File.Exists(Path.Combine(dir, Legacy)) || File.Exists(Path.Combine(dir, Modern))
@@ -140,8 +168,8 @@ internal static class BundledLuxisMod
         var disabled = path + ".disabled";
         try
         {
-            if (!HasFabricApi(dir)) return new Change(Error: "Install the matching Fabric API in this profile first.");
             if (HasWrongBuild(dir, file)) return new Change(Error: "Remove the other Luxis Mod build from this profile first.");
+            if (!HasFabricApi(dir)) return new Change(Error: "Install the matching Fabric API in this profile first.");
             var active = enable || File.Exists(path);
             if (!enable && !active && !File.Exists(disabled)) return new Change(Error: "Luxis Mod is not installed in this profile.");
             var target = active ? path : disabled;

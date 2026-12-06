@@ -113,6 +113,7 @@ public sealed class MinecraftService
             var pendingModError = BundledLuxisMod.ApplyPendingUpdate(Path.Combine(dir, "mods"), version);
             if (pendingModError != null) throw new IOException("Queued Luxis Mod update: " + pendingModError);
         }
+        else BundledLuxisMod.ClearPendingUpdate(Path.Combine(dir, "mods"));
 
         Stage("Authenticating Session", 8, "Signing in with " + accountId);
         var session = await _auth.GetSession(accountId);
